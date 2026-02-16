@@ -1,0 +1,9 @@
+
+{
+  "name": "DeskNet",
+  "description": "A sophisticated workspace and networking platform for modern remote teams.",
+  "requestFramePermissions": [
+    "microphone",
+    "camera"
+  ]
+}
