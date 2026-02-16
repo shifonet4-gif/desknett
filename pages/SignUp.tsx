@@ -1,6 +1,7 @@
 
 import React, { useState } from 'react';
 import { Page, UserSession } from '../types';
+import { authApi } from '../lib/api';
 import { 
   ChevronLeft, 
   ChevronRight, 
@@ -9,7 +10,8 @@ import {
   Phone,
   Building,
   Loader2,
-  CheckCircle2
+  CheckCircle2,
+  AlertCircle
 } from 'lucide-react';
 
 interface SignUpProps {
@@ -50,7 +52,9 @@ const StepLayout = ({ stepNum, title, desc, children, icon, handleBack, handleNe
 
 const SignUp: React.FC<SignUpProps> = ({ onNavigate, onSignUpSuccess, t }) => {
   const [selectedRole, setSelectedRole] = useState<Role>(null);
-  const [onboardingStep, setOnboardingStep] = useState(0); 
+  const [onboardingStep, setOnboardingStep] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [formData, setFormData] = useState({
     firstName: '', lastName: '', email: '', password: '', country: '', companyName: '',
     dob: { day: null as string | null, month: null as string | null, year: null as string | null },
@@ -67,32 +71,82 @@ const SignUp: React.FC<SignUpProps> = ({ onNavigate, onSignUpSuccess, t }) => {
   const handleNextOnboarding = () => {
     if (onboardingStep < 9) setOnboardingStep(onboardingStep + 1);
     else {
-      const profilePicUrl = formData.profilePic ? URL.createObjectURL(formData.profilePic) : undefined;
-      onSignUpSuccess({
-        id: Math.random().toString(36).substr(2, 9),
-        role: 'engineer',
-        email: formData.email,
-        firstName: formData.firstName,
-        lastName: formData.lastName,
-        joinedAt: new Date().toISOString(),
-        profilePictureUrl: profilePicUrl
-      });
+      completeEngineerSignup();
     }
   };
 
-  const handleInitialSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (selectedRole === 'engineer') setOnboardingStep(1);
-    else {
+  const completeEngineerSignup = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const result = await authApi.register(
+        formData.email,
+        formData.password,
+        formData.firstName,
+        formData.lastName,
+        'engineer',
+        undefined
+      );
+
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+
       onSignUpSuccess({
-        id: Math.random().toString(36).substr(2, 9),
-        role: 'client',
-        email: formData.email,
-        firstName: formData.firstName,
-        lastName: formData.lastName,
-        companyName: formData.companyName,
-        joinedAt: new Date().toISOString()
+        id: result.id,
+        role: 'engineer',
+        email: result.email,
+        firstName: result.firstName,
+        lastName: result.lastName,
+        joinedAt: result.joinedAt,
       });
+    } catch (err) {
+      console.error('Signup error:', err);
+      setError('An error occurred during signup. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleInitialSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (selectedRole === 'engineer') {
+      setOnboardingStep(1);
+    } else {
+      try {
+        setLoading(true);
+        const result = await authApi.register(
+          formData.email,
+          formData.password,
+          formData.firstName,
+          formData.lastName,
+          'client',
+          formData.companyName
+        );
+
+        if (result.error) {
+          setError(result.error);
+          return;
+        }
+
+        onSignUpSuccess({
+          id: result.id,
+          role: 'client',
+          email: result.email,
+          firstName: result.firstName,
+          lastName: result.lastName,
+          companyName: result.companyName,
+          joinedAt: result.joinedAt,
+        });
+      } catch (err) {
+        console.error('Signup error:', err);
+        setError('An error occurred during signup. Please try again.');
+      } finally {
+        setLoading(false);
+      }
     }
   };
 

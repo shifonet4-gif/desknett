@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Page, UserSession } from '../types';
-import { ChevronLeft, ChevronRight, Eye, EyeOff, User, Building, ShieldCheck, Loader2 } from 'lucide-react';
+import { authApi } from '../lib/api';
+import { ChevronLeft, ChevronRight, Eye, EyeOff, User, Building, ShieldCheck, Loader2, AlertCircle } from 'lucide-react';
 
 interface LoginProps {
   onNavigate: (page: Page) => void;
@@ -16,14 +17,16 @@ const Login: React.FC<LoginProps> = ({ onNavigate, onLoginSuccess, t }) => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+    setError(null);
 
-    setTimeout(() => {
-      setIsLoading(false);
+    try {
       if (selectedRole === 'admin') {
+        // Admin hardcoded credentials for now
         if (password === 'desknet2026') {
           onLoginSuccess({ 
             id: 'admin-0', 
@@ -32,29 +35,33 @@ const Login: React.FC<LoginProps> = ({ onNavigate, onLoginSuccess, t }) => {
             joinedAt: new Date().toISOString() 
           });
         } else {
-          alert('Access Denied: Incorrect Admin Password.');
+          setError('Access Denied: Incorrect Admin Password.');
         }
-      } else if (selectedRole === 'engineer') {
-        onLoginSuccess({ 
-          id: `eng-${Math.random().toString(36).substr(2, 9)}`, 
-          role: 'engineer', 
-          email: email || 'user@desknet.com', 
-          firstName: 'John', 
-          lastName: 'Doe', 
-          joinedAt: new Date().toISOString() 
-        });
-      } else if (selectedRole === 'client') {
-        onLoginSuccess({ 
-          id: `cli-${Math.random().toString(36).substr(2, 9)}`, 
-          role: 'client', 
-          email: email || 'contact@org.com', 
-          firstName: 'Company', 
-          lastName: 'User', 
-          companyName: 'Registered Org', 
-          joinedAt: new Date().toISOString() 
+      } else if (selectedRole === 'engineer' || selectedRole === 'client') {
+        const result = await authApi.login(email, password);
+        
+        if (result.error) {
+          setError(result.error);
+          setIsLoading(false);
+          return;
+        }
+
+        onLoginSuccess({
+          id: result.id,
+          role: result.role,
+          email: result.email,
+          firstName: result.firstName,
+          lastName: result.lastName,
+          companyName: result.companyName,
+          joinedAt: result.joinedAt,
         });
       }
-    }, 1000);
+    } catch (err) {
+      console.error('Login error:', err);
+      setError('An error occurred during login. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleBack = () => {
@@ -128,6 +135,12 @@ const Login: React.FC<LoginProps> = ({ onNavigate, onLoginSuccess, t }) => {
                 <p className="text-slate-400 font-medium">{t.auth.enter_credentials}</p>
               </div>
               <form onSubmit={handleSubmit} className="space-y-6">
+                {error && (
+                  <div className="p-4 bg-red-500/10 border border-red-500/30 rounded-2xl flex items-start gap-3">
+                    <AlertCircle className="w-5 h-5 text-red-500 mt-0.5 flex-shrink-0" />
+                    <p className="text-red-400 font-medium text-sm">{error}</p>
+                  </div>
+                )}
                 {selectedRole !== 'admin' && (
                   <div>
                     <label className="block text-sm font-bold text-slate-200 mb-3 uppercase tracking-widest">{t.auth.email}</label>

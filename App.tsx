@@ -13,34 +13,59 @@ import AdminPortal from './pages/AdminPortal';
 import ClientPortal from './pages/ClientPortal';
 import Footer from './components/Footer';
 import DeskBot from './components/DeskBot';
+import { authApi, ticketsApi, jobsApi, clientsApi } from './lib/api';
 
 const App: React.FC = () => {
   const [currentPage, setCurrentPage] = useState<Page>(Page.Home);
   const [lang, setLang] = useState<Language>('en');
   const [user, setUser] = useState<UserSession | null>(null);
+  const [loading, setLoading] = useState(false);
   
   // Persistent Global "Database"
   const [engineers, setEngineers] = useState<UserSession[]>([]);
   const [clients, setClients] = useState<UserSession[]>([]);
-  const [tickets, setTickets] = useState<Ticket[]>([
-    { id: 'TK-1001', title: 'Network Hub Failure', client: 'Prism Logic', region: 'UK', type: 'On-Site', description: 'Main switch down.', status: 'In Progress', createdAt: '2h ago', hub: 'London' },
-    { id: 'TK-1002', title: 'Fiber Connectivity Issue', client: 'SkyNet', region: 'US', type: 'Remote Hands', description: 'Latency spike.', status: 'Pending', createdAt: '5h ago', hub: 'NYC' }
-  ]);
-  const [jobs, setJobs] = useState<Job[]>([
-    { id: 1, title: "Senior Infrastructure Engineer", company: "SkyNet Systems", type: "Full-time", location: "Remote", rate: "$90-110/hr", tags: ["Kubernetes", "Go", "Terraform"], posted: "2h ago" },
-    { id: 2, title: "Lead Frontend Architect", company: "Prism Logic", type: "Contract", location: "New York", rate: "$120/hr", tags: ["React", "Next.js"], posted: "5h ago" },
-    { id: 3, title: "Security Consultant", company: "SecureRoute", type: "Part-time", location: "Remote", rate: "$150/hr", tags: ["Cybersecurity", "Compliance"], posted: "1d ago" }
-  ]);
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [jobs, setJobs] = useState<Job[]>([]);
 
   const t = translations[lang];
 
-  const handleRegistration = (session: UserSession) => {
-    if (session.role === 'engineer') {
-      setEngineers(prev => [...prev, session]);
-    } else if (session.role === 'client') {
-      setClients(prev => [...prev, session]);
+  // Load data from backend on mount
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        setLoading(true);
+        const [ticketsData, jobsData, clientsData] = await Promise.all([
+          ticketsApi.getAll(),
+          jobsApi.getAll(),
+          clientsApi.getAll(),
+        ]);
+        
+        setTickets(ticketsData || []);
+        setJobs(jobsData || []);
+        setClients(clientsData || []);
+      } catch (error) {
+        console.error('Error loading data:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadData();
+  }, []);
+
+  const handleRegistration = async (session: UserSession) => {
+    try {
+      // Data is already saved via the API in the signup page
+      if (session.role === 'engineer') {
+        setEngineers(prev => [...prev, session]);
+      } else if (session.role === 'client') {
+        const clientsData = await clientsApi.getAll();
+        setClients(clientsData || []);
+      }
+      handleLoginSuccess(session);
+    } catch (error) {
+      console.error('Registration error:', error);
     }
-    handleLoginSuccess(session);
   };
 
   const handleLoginSuccess = (session: UserSession) => {
@@ -61,18 +86,30 @@ const App: React.FC = () => {
     setCurrentPage(Page.Home);
   };
 
-  const addTicket = (newTicket: Omit<Ticket, 'id' | 'createdAt' | 'status'>) => {
-    const ticket: Ticket = {
-      ...newTicket,
-      id: `TK-${Math.floor(1000 + Math.random() * 9000)}`,
-      createdAt: 'Just now',
-      status: 'Pending'
-    };
-    setTickets(prev => [ticket, ...prev]);
+  const addTicket = async (newTicket: Omit<Ticket, 'id' | 'createdAt' | 'status'>) => {
+    try {
+      const ticket = await ticketsApi.create(
+        newTicket.title,
+        newTicket.client,
+        newTicket.region,
+        newTicket.type,
+        newTicket.description,
+        newTicket.hub
+      );
+      setTickets(prev => [ticket, ...prev]);
+    } catch (error) {
+      console.error('Error creating ticket:', error);
+    }
   };
 
-  const applyToJob = (jobId: number) => {
-    setJobs(prev => prev.map(j => j.id === jobId ? { ...j, applied: true } : j));
+  const applyToJob = async (jobId: number) => {
+    if (!user) return;
+    try {
+      await jobsApi.apply(jobId, user.id);
+      setJobs(prev => prev.map(j => j.id === jobId ? { ...j, applied: true } : j));
+    } catch (error) {
+      console.error('Error applying to job:', error);
+    }
   };
 
   const isEngineerPortal = Object.values(Page).filter(v => v.toString().startsWith('portal_') && !v.toString().includes('_admin_') && !v.toString().includes('_client_')).includes(currentPage);
